@@ -62,6 +62,11 @@ const getCleanItemValue = (item, keyNames) => {
   return null;
 };
 
+const getMajorCode = (item) =>
+  String(getCleanItemValue(item, ["รหัสสาขา", "รหัสสาขาวิชา", "รหัสหลักสูตร", "รหัส"]) || "")
+    .trim()
+    .toUpperCase();
+
 const renderActiveShape = (props) => {
   const { cx, cy, innerRadius, outerRadius, startAngle, endAngle, fill } = props;
   return (
@@ -148,6 +153,17 @@ function StudentPage() {
       name = "วิทยาการและเทคโนโลยีดิจิทัล";
     }
 
+    const normalizedName = name.replace(/\s+/g, "").toLowerCase();
+    const masterMajor = EXTRA_MAJORS.find((major) => {
+      const majorAlias = major
+        .replace(/^วท\.ม\./, "")
+        .replace(/\s+/g, "")
+        .toLowerCase();
+      return normalizedName === majorAlias;
+    });
+
+    if (masterMajor) return masterMajor;
+
     return name;
   };
 
@@ -178,6 +194,15 @@ function StudentPage() {
     return dashboardData["นิสิตคงอยู่"] || dashboardData["ข้อมูลนิสิตคงอยู่"] || dashboardData["จำนวนนิสิตคงอยู่"] || dashboardData["student_retain"] || dashboardData["student_retain_data"] || [];
   }, [dashboardData]);
 
+  const masterMajorNames = useMemo(() => {
+    return new Set(
+      retainData
+        .filter(item => isMasterOrXMajor("", getMajorCode(item)))
+        .map(item => cleanMajorName(getCleanItemValue(item, ["ชื่อสาขา", "สาขาวิชา", "สาขา"])))
+        .filter(Boolean)
+    );
+  }, [retainData]);
+
   // ดึงข้อมูลภาวะการมีงานทำ (ผู้สำเร็จการศึกษา)
   const employmentList = useMemo(() => {
     if (!dashboardData || Object.keys(dashboardData).length === 0) return [];
@@ -201,11 +226,11 @@ function StudentPage() {
     const rawMajors = retainData.map(item => cleanMajorName(getCleanItemValue(item, ["ชื่อสาขา", "สาขาวิชา", "สาขา"])));
     const combined = [...new Set([...rawMajors, ...EXTRA_MAJORS])].filter(Boolean);
 
-    const bachelorMajors = combined.filter(m => !isMasterOrXMajor(m)).sort();
-    const masterMajors = combined.filter(m => isMasterOrXMajor(m)).sort();
+    const bachelorMajors = combined.filter(m => !isMasterOrXMajor(m) && !masterMajorNames.has(m)).sort();
+    const masterMajors = combined.filter(m => isMasterOrXMajor(m) || masterMajorNames.has(m)).sort();
 
     return [...bachelorMajors, ...masterMajors];
-  }, [retainData]);
+  }, [retainData, masterMajorNames]);
 
   const yearsList = useMemo(() => {
     const list = retainData.map(item => extractYear(getCleanItemValue(item, ["ปีที่สำรวจ", "ปีการศึกษาที่รับเข้า", "ปีการศึกษา"])));
@@ -276,7 +301,7 @@ function StudentPage() {
       const itemYear = extractYear(getCleanItemValue(item, ["ปีที่สำรวจ", "ปีการศึกษาที่รับเข้า", "ปีการศึกษา"]));
       const itemTerm = String(getCleanItemValue(item, ["ภาคเรียน", "ภาคการศึกษา"]) || "").trim();
       const amt = Number(getCleanItemValue(item, ["จำนวน", "รวม"]) || 0);
-      const code = String(getCleanItemValue(item, ["รหัสสาขา"]) || "").trim().toUpperCase();
+      const code = getMajorCode(item);
 
       const majorMatch = selectedMajors.length === 0 || cleanedSelectedMajors.includes(cleanString(itemMajor));
       const yearMatch = selectedYears.length === 0 || selectedYears.includes(itemYear);
@@ -398,12 +423,19 @@ function StudentPage() {
       const rawName = cleanMajorName(getCleanItemValue(item, ["ชื่อสาขา", "สาขาวิชา", "สาขา"]));
       if (!rawName) return;
 
-      const majorKey = cleanString(rawName);
+      const code = getMajorCode(item);
+      const isCodeBasedMaster = code.startsWith("X");
+      const majorKey = `${cleanString(rawName)}${isCodeBasedMaster ? `_${code}` : ""}`;
       const term = String(getCleanItemValue(item, ["ภาคเรียน", "ภาคการศึกษา"]) || "").trim();
       const amt = Number(getCleanItemValue(item, ["จำนวน", "รวม"]) || 0);
 
       if (!grouped[majorKey]) {
-        grouped[majorKey] = { name: rawName, earlyTerm: 0, lateTerm: 0 };
+        grouped[majorKey] = {
+          name: isCodeBasedMaster ? `${rawName} (${code})` : rawName,
+          code,
+          earlyTerm: 0,
+          lateTerm: 0
+        };
       }
 
       if (term === "ต้น" || term === "ภาคต้น") grouped[majorKey].earlyTerm += amt;
@@ -415,13 +447,13 @@ function StudentPage() {
 
   const bachelorGraphData = useMemo(() => {
     return rawGraphData
-      .filter(item => !isMasterOrXMajor(item.name) && (item.earlyTerm + item.lateTerm) > 0)
+      .filter(item => !isMasterOrXMajor(item.name, item.code) && (item.earlyTerm + item.lateTerm) > 0)
       .sort((a, b) => (b.earlyTerm + b.lateTerm) - (a.earlyTerm + a.lateTerm));
   }, [rawGraphData]);
 
   const masterGraphData = useMemo(() => {
     return rawGraphData
-      .filter(item => isMasterOrXMajor(item.name) && (item.earlyTerm + item.lateTerm) > 0)
+      .filter(item => isMasterOrXMajor(item.name, item.code) && (item.earlyTerm + item.lateTerm) > 0)
       .sort((a, b) => (b.earlyTerm + b.lateTerm) - (a.earlyTerm + a.lateTerm));
   }, [rawGraphData]);
 
@@ -514,7 +546,7 @@ function StudentPage() {
                   size="large"
                 >
                   {majorsList.map(m => {
-                    const isMaster = isMasterOrXMajor(m);
+                    const isMaster = isMasterOrXMajor(m) || masterMajorNames.has(m);
                     return (
                       <Select.Option key={m} value={m}>
                         <div style={{ 
