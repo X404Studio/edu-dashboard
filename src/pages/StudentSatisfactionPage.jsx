@@ -1,4 +1,4 @@
-import { Layout, Table, Button, Progress, Card, Empty, Tabs, Tag, Badge } from "antd";
+import { Layout, Table, Button, Progress, Card, Empty, Tabs, Tag, Modal, Descriptions, Badge } from "antd";
 import Sidebar from "../components/Sidebar";
 import { useMemo, useState, useEffect } from "react";
 import {
@@ -21,6 +21,7 @@ import {
   BookOutlined,
   ToolOutlined,
   TeamOutlined,
+  EyeOutlined,
   RiseOutlined,
   TrophyOutlined,
   AlertOutlined,
@@ -29,6 +30,68 @@ import {
 } from "@ant-design/icons";
 
 const { Header, Content } = Layout;
+
+const SUPPORT_CATEGORIES = [
+  {
+    id: "academic",
+    label: "วิชาการและห้องเรียน",
+    indexes: [
+      { key: "เนื้อหาหลักสูตร", name: "เนื้อหาหลักสูตร" },
+      { key: "อาจารย์", name: "อาจารย์ผู้สอน" },
+      { key: "สื่อ เอกสารและอุปกรณ์ประกอบการเรียนการสอน", name: "สื่อ เอกสารและอุปกรณ์ฯ" },
+      { key: "ห้องเรียน", name: "ห้องเรียน" },
+      { key: "ห้องปฏิบัติการคณะ", name: "ห้องปฏิบัติการคณะ" },
+      { key: "ห้องสมุด แหล่งเรียนรู้ และการฝึกอบรมการใช้งาน", name: "ห้องสมุดและแหล่งเรียนรู้" },
+      { key: "การให้บริการคอมพิวเตอร์และจุดเชื่อมต่ออินเตอร์เนต", name: "คอมพิวเตอร์และอินเทอร์เน็ต" },
+    ],
+  },
+  {
+    id: "facility",
+    label: "อาคารและสิ่งแวดล้อม",
+    indexes: [
+      { key: "ระบบสาธารณูปโภคและความปลอดภัยระดับคณะ", name: "สาธารณูปโภคและความปลอดภัย (คณะ)" },
+      { key: "ภูมิทัศน์ และสิ่งแวดล้อมคณะ", name: "ภูมิทัศน์และสิ่งแวดล้อม (คณะ)" },
+      { key: "การให้บริการของอาคารเรียนรวม/ศูนย์เรียนรวม", name: "อาคารเรียนรวม/ศูนย์เรียนรวม" },
+      { key: "ระบบสาธารณูปโภคและความปลอดภัยระดับวิทยาเขต", name: "สาธารณูปโภคและความปลอดภัย (วิทยาเขต)" },
+      { key: "ภูมิทัศน์ พื้นที่สีเขียว และสิ่งแวดล้อมของวิทยาเขต", name: "ภูมิทัศน์และพื้นที่สีเขียว (วิทยาเขต)" },
+    ],
+  },
+  {
+    id: "service",
+    label: "บริการและสวัสดิการ",
+    indexes: [
+      { key: "การให้บริการงานทะเบียนนิสิต", name: "งานทะเบียนนิสิต" },
+      { key: "การบริการอนามัยและการรักษาพยาบาล", name: "บริการอนามัยและรักษาพยาบาล" },
+      { key: "การจัดการและบริการด้านอาหาร", name: "บริการด้านอาหาร" },
+      { key: "การจัดการและบริการด้านสนามกีฬา", name: "บริการด้านสนามกีฬา" },
+      { key: "การให้บริการกิจการนิสิต", name: "บริการกิจการนิสิต" },
+      { key: "การให้บริการรถโดยสารสวัสดิการ", name: "รถโดยสารสวัสดิการ" },
+      { key: "ระบบการจราจร", name: "ระบบการจราจร" },
+    ],
+  },
+];
+
+const SUPPORT_INDEXES = SUPPORT_CATEGORIES.flatMap((category) =>
+  category.indexes.map((index) => ({ ...index, group: category.id }))
+);
+
+const CORE_EVAL_FIELDS = [
+  { key: "ความพึงพอใจเนื้อหาหลักสูตร", name: "ความพึงพอใจเนื้อหาหลักสูตร" },
+  { key: "ความพึงพอใจอาจารย์", name: "ความพึงพอใจอาจารย์" },
+  {
+    key: "ความพึงพอใจสื่อ เอกสารและอุปกรณ์ประกอบการเรียนการสอน",
+    name: "สื่อ เอกสารและอุปกรณ์ฯ",
+  },
+  { key: "ความพึงพอใจห้องเรียน", name: "ความพึงพอใจห้องเรียน" },
+];
+
+const SUPPORT_GROUP_OPTIONS = [
+  { id: "all", label: `ทั้งหมด (${SUPPORT_INDEXES.length} ด้าน)` },
+  ...SUPPORT_CATEGORIES.map(({ id, label, indexes }) => ({
+    id,
+    label: `${label} (${indexes.length})`,
+  })),
+];
 
 const cleanString = (str) => {
   if (!str) return "";
@@ -41,6 +104,32 @@ const extractYear = (yearStr) => {
   return match ? match[0] : String(yearStr).trim();
 };
 
+const parseCount = (...values) => {
+  for (const value of values) {
+    if (value === null || value === undefined || String(value).trim() === "") continue;
+    const count = Number(value);
+    if (Number.isInteger(count) && count >= 0) return count;
+  }
+  return null;
+};
+
+const getUniqueCount = (counts) => {
+  if (counts.size !== 1) return null;
+  return counts.values().next().value;
+};
+
+const getResponseRate = (respondents, totalStudents) => {
+  if (
+    respondents === null ||
+    totalStudents === null ||
+    totalStudents <= 0 ||
+    respondents > totalStudents
+  ) {
+    return null;
+  }
+  return (respondents / totalStudents) * 100;
+};
+
 function StudentSatisfactionPage() {
   const [selectedYear, setSelectedYear] = useState("");
   const [selectedMajor, setSelectedMajor] = useState("");
@@ -48,10 +137,13 @@ function StudentSatisfactionPage() {
   const [appliedFilters, setAppliedFilters] = useState({ year: "", major: "", type: "" });
   const [rawData, setRawData] = useState([]);
 
-  const [supportIndexFilter, setSupportIndexFilter] = useState("all");
+  const [supportGroupFilter, setSupportGroupFilter] = useState("all");
 
   // สเตตสำหรับแบนเนอร์วิเคราะห์แนวโน้ม
   const [trendMajor, setTrendMajor] = useState("");
+
+  // สเตตสำหรับ Modal ดูรายละเอียดรายแถว
+  const [detailModal, setDetailModal] = useState({ open: false, record: null });
 
   // โหลดข้อมูลจริงจาก Database
   useEffect(() => {
@@ -65,12 +157,36 @@ function StudentSatisfactionPage() {
           ? data
           : Object.values(data || {}).flatMap((value) => Array.isArray(value) ? value : []);
         setRawData(rows.flatMap((row, index) => {
-          const year = extractYear(row["ปีการศึกษา"] ?? row.academic_year);
-          const major = cleanString(row["ชื่อสาขา"] ?? row.program_name);
+          const year = extractYear(row["ปีการศึกษา"] ?? row["ปี"] ?? row["ปึ"] ?? row.academic_year);
+          const major = cleanString(row["ชื่อสาขา"] ?? row["หลักสูตร"] ?? row.program_name);
           const evalType = cleanString(row["ประเภทการประเมิน"] ?? row.eval_type);
           const evalIndex = cleanString(row["ดัชนีการประเมิน"] ?? row.eval_index);
-          const score = Number(row["คะแนน"] ?? row.score);
-          if (!year || !major || !evalType || !evalIndex || !Number.isFinite(score)) return [];
+          const score = Number(row["คะแนน"] ?? row.score ?? row["คะแนนเฉลี่ย"] ?? row.avgScore);
+          const respondents = parseCount(
+            row.respondant_count,
+            row["จำนวนนิสิตตอบแบบสอบถาม"],
+            row.respondents
+          );
+          const totalStudents = parseCount(
+            row.student_count,
+            row["จำนวนนิสิต"],
+            row.totalStudents
+          );
+          const detailFields = evalType.includes("สิ่งสนับสนุนการเรียนรู้")
+            ? SUPPORT_INDEXES
+            : CORE_EVAL_FIELDS;
+          const details = detailFields.flatMap(({ key }) => {
+            const value = row[key];
+            if (value === null || value === undefined || String(value).trim() === "") return [];
+            const detailScore = Number(value);
+            return Number.isFinite(detailScore) ? [{ key, score: detailScore }] : [];
+          });
+          if (detailFields.some((field) => field.key === evalIndex) && Number.isFinite(score)) {
+            const existingDetail = details.find((detail) => detail.key === evalIndex);
+            if (existingDetail) existingDetail.score = score;
+            else details.push({ key: evalIndex, score });
+          }
+          if (!year || !major || !evalType || !Number.isFinite(score)) return [];
           return [{
             _id: row._id ?? `${year}-${major}-${evalType}-${evalIndex}-${index}`,
             year,
@@ -78,6 +194,9 @@ function StudentSatisfactionPage() {
             evalType,
             evalIndex,
             score,
+            respondents,
+            totalStudents,
+            details,
           }];
         }));
       });
@@ -110,6 +229,55 @@ function StudentSatisfactionPage() {
     });
   }, [rawData, appliedFilters]);
 
+  const tableData = useMemo(() => {
+    const groups = new Map();
+
+    filteredData.forEach(({ year, major, evalType, score, respondents, totalStudents, details }) => {
+      if (!Number.isFinite(score) || score <= 0) return;
+
+      const id = JSON.stringify([year, major, evalType]);
+      const group = groups.get(id) || {
+        _id: id,
+        year,
+        major,
+        evalType,
+        scoreSum: 0,
+        scoreCount: 0,
+        respondentCounts: new Set(),
+        studentCounts: new Set(),
+        detailScores: new Map(),
+      };
+
+      group.scoreSum += score;
+      group.scoreCount += 1;
+      if (respondents !== null) group.respondentCounts.add(respondents);
+      if (totalStudents !== null) group.studentCounts.add(totalStudents);
+      details.forEach(({ key, score: detailScore }) => {
+        const detail = group.detailScores.get(key) || { sum: 0, count: 0 };
+        detail.sum += detailScore;
+        detail.count += 1;
+        group.detailScores.set(key, detail);
+      });
+      groups.set(id, group);
+    });
+
+    return [...groups.values()].map(({ scoreSum, scoreCount, respondentCounts, studentCounts, detailScores, ...group }) => {
+      const respondents = getUniqueCount(respondentCounts);
+      const totalStudents = getUniqueCount(studentCounts);
+      return {
+        ...group,
+        respondents,
+        totalStudents,
+        responseRate: getResponseRate(respondents, totalStudents),
+        avgScore: scoreSum / scoreCount,
+        details: [...detailScores].map(([key, detail]) => ({
+          key,
+          score: detail.sum / detail.count,
+        })),
+      };
+    });
+  }, [filteredData]);
+
   // 4. คำนวณ KPI แยกตามประเภทการประเมินทั้ง 3 ด้าน
   const kpiStats = useMemo(() => {
     const calcAvgByType = (keyword) => {
@@ -126,6 +294,10 @@ function StudentSatisfactionPage() {
         ? validAll.reduce((acc, cur) => acc + cur.score, 0) / validAll.length
         : 0;
 
+    const validResponseRows = tableData.filter((row) => row.responseRate !== null);
+    const totalResp = validResponseRows.reduce((sum, row) => sum + row.respondents, 0);
+    const totalStd = validResponseRows.reduce((sum, row) => sum + row.totalStudents, 0);
+
     return {
       overall: overallVal,
       overallText: overallVal.toFixed(2),
@@ -133,8 +305,11 @@ function StudentSatisfactionPage() {
       tqfOutcome: calcAvgByType("กรอบมาตรฐานคุณวุฒิ"),
       learningSupport: calcAvgByType("สิ่งสนับสนุนการเรียนรู้"),
       rowCount: filteredData.length,
+      totalResp,
+      totalStd,
+      overallRespRate: totalStd > 0 ? ((totalResp / totalStd) * 100).toFixed(1) : null,
     };
-  }, [filteredData]);
+  }, [filteredData, tableData]);
 
   // แปลงคะแนนเป็นระดับคุณภาพ
   const getQualityBadge = (score) => {
@@ -165,32 +340,33 @@ function StudentSatisfactionPage() {
   // 6. ข้อมูลกราฟรายดัชนีการประเมิน: สิ่งสนับสนุนการเรียนรู้ + สรุป Top 3 / Bottom 3
   const { allSupportScores, filteredSupportChartData, top3Support, bottom3Support } = useMemo(() => {
     const subset = filteredData.filter((d) => d.evalType.includes("สิ่งสนับสนุนการเรียนรู้"));
-    const indexScores = new Map();
-    subset.forEach(({ evalIndex, score }) => {
-      if (!indexScores.has(evalIndex)) indexScores.set(evalIndex, []);
-      indexScores.get(evalIndex).push(score);
-    });
-    const calculated = [...indexScores].map(([name, scores]) => ({
-      name,
-      score: Number((scores.reduce((sum, score) => sum + score, 0) / scores.length).toFixed(2)),
-    })).sort((a, b) => b.score - a.score);
+    const calculated = SUPPORT_INDEXES.map(({ key, name, group }) => {
+      const scores = subset
+        .filter((item) => item.evalIndex === key && item.score > 0)
+        .map((item) => item.score);
+      const score =
+        scores.length > 0
+          ? Number((scores.reduce((sum, value) => sum + value, 0) / scores.length).toFixed(2))
+          : 0;
+      return { name, group, score };
+    }).sort((a, b) => b.score - a.score);
 
     const validRanked = calculated.filter((item) => item.score > 0);
     const top3 = validRanked.slice(0, 3);
     const bottom3 = [...validRanked].reverse().slice(0, 3);
 
-    const byIndex =
-      supportIndexFilter === "all"
+    const byGroup =
+      supportGroupFilter === "all"
         ? calculated
-        : calculated.filter((item) => item.name === supportIndexFilter);
+        : calculated.filter((item) => item.group === supportGroupFilter);
 
     return {
       allSupportScores: calculated,
-      filteredSupportChartData: byIndex,
+      filteredSupportChartData: byGroup,
       top3Support: top3,
       bottom3Support: bottom3,
     };
-  }, [filteredData, supportIndexFilter]);
+  }, [filteredData, supportGroupFilter]);
 
   // 7. ข้อมูลกราฟแนวโน้มรายปีแยกตามประเภทการประเมิน 3 ด้าน
   const trendChartsData = useMemo(() => {
@@ -242,7 +418,7 @@ function StudentSatisfactionPage() {
     return "#f59e0b"; // ส้มอำพัน (ควรเฝ้าระวัง/พัฒนา)
   };
 
-  // 8. คอลัมน์ตารางแสดงผลตามข้อมูลรายแถว
+  // 8. คอลัมน์ตารางแสดงผล
   const tableColumns = [
     {
       title: "ปีการศึกษา",
@@ -288,18 +464,40 @@ function StudentSatisfactionPage() {
       },
     },
     {
-      title: "ดัชนีการประเมิน",
-      dataIndex: "evalIndex",
-      key: "evalIndex",
-      width: 320,
+      title: "การมีส่วนร่วมตอบแบบสอบถาม",
+      key: "respondents",
+      width: 190,
+      align: "center",
+      render: (_, r) => {
+        const hasCounts = r.respondents !== null && r.totalStudents !== null;
+        const hasResponseRate = Number.isFinite(r.responseRate);
+        const rate = hasResponseRate ? Number(r.responseRate.toFixed(1)) : 0;
+        return (
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2 }}>
+            <span style={{ fontSize: 13 }}>
+              <strong>{Number.isFinite(r.respondents) ? r.respondents.toLocaleString() : "—"}</strong>
+              {hasCounts ? ` / ${r.totalStudents.toLocaleString()} คน` : " คน"}
+            </span>
+            {hasResponseRate && (
+              <Progress
+                percent={rate}
+                format={() => `${rate.toFixed(1)}%`}
+                size="small"
+                strokeColor={rate >= 50 ? "#10b981" : rate >= 25 ? "#3b82f6" : "#f59e0b"}
+                style={{ width: 110, margin: 0 }}
+              />
+            )}
+          </div>
+        );
+      },
     },
     {
-      title: "คะแนน",
-      dataIndex: "score",
-      key: "score",
+      title: "คะแนนเฉลี่ยรวม",
+      dataIndex: "avgScore",
+      key: "avgScore",
       width: 135,
       align: "center",
-      sorter: (a, b) => a.score - b.score,
+      sorter: (a, b) => a.avgScore - b.avgScore,
       render: (v) => {
         const num = Number(v);
         const bg = num >= 4.5 ? "#ecfdf5" : num >= 4.0 ? "#eff6ff" : "#fffbeb";
@@ -320,6 +518,24 @@ function StudentSatisfactionPage() {
           </span>
         );
       },
+    },
+    {
+      title: "รายละเอียดรายข้อ",
+      key: "details",
+      width: 130,
+      align: "center",
+      render: (_, record) => (
+        <Button
+          size="small"
+          type="primary"
+          ghost
+          icon={<EyeOutlined />}
+          onClick={() => setDetailModal({ open: true, record })}
+          style={{ borderRadius: 8, fontWeight: 500 }}
+        >
+          ดูรายข้อ
+        </Button>
+      ),
     },
   ];
 
@@ -391,6 +607,14 @@ function StudentSatisfactionPage() {
   );
 
   const qualityInfo = getQualityBadge(kpiStats.overall);
+  const detailFields = detailModal.record
+    ? detailModal.record.evalType.includes("สิ่งสนับสนุนการเรียนรู้")
+      ? SUPPORT_INDEXES
+      : CORE_EVAL_FIELDS
+    : [];
+  const detailScores = new Map(
+    (detailModal.record?.details || []).map(({ key, score }) => [key, score])
+  );
 
   return (
     <Layout style={{ minHeight: "100vh" }}>
@@ -647,7 +871,7 @@ function StudentSatisfactionPage() {
                     <Tag color="purple" style={{ borderRadius: 6, fontWeight: 600, marginBottom: 6 }}>
                       ด้านที่ 3 • สภาพแวดล้อมและบริการ
                     </Tag>
-                    <h4 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: "#0f172a" }}>สิ่งสนับสนุนการเรียนรู้</h4>
+                    <h4 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: "#0f172a" }}>สิ่งสนับสนุนการเรียนรู้ (19 ด้าน)</h4>
                   </div>
                   <div style={{ width: 42, height: 42, borderRadius: 12, background: "#ede9fe", display: "flex", alignItems: "center", justifyContent: "center" }}>
                     <ToolOutlined style={{ fontSize: 22, color: "#7c3aed" }} />
@@ -662,7 +886,7 @@ function StudentSatisfactionPage() {
                 </div>
               </div>
 
-              {/* Card 4: จำนวนรายการประเมิน (Amber/Orange Theme) */}
+              {/* Card 4: อัตราการตอบแบบสอบถาม (Amber/Orange Theme) */}
               <div
                 style={{
                   background: "linear-gradient(135deg, #ffffff 60%, #fffbeb 100%)",
@@ -679,18 +903,26 @@ function StudentSatisfactionPage() {
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
                   <div>
                     <Tag color="orange" style={{ borderRadius: 6, fontWeight: 600, marginBottom: 6 }}>
-                      ข้อมูลที่แสดง
+                      การมีส่วนร่วม • Response Rate
                     </Tag>
-                    <h4 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: "#0f172a" }}>รายการประเมิน</h4>
+                    <h4 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: "#0f172a" }}>อัตราการตอบแบบสอบถามรวม</h4>
                   </div>
                   <div style={{ width: 42, height: 42, borderRadius: 12, background: "#fef3c7", display: "flex", alignItems: "center", justifyContent: "center" }}>
                     <TeamOutlined style={{ fontSize: 22, color: "#d97706" }} />
                   </div>
                 </div>
                 <div style={{ marginTop: 12 }}>
-                  <span style={{ fontSize: 30, fontWeight: 800, color: "#b45309" }}>
-                    {kpiStats.rowCount.toLocaleString()}
-                  </span>
+                  <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
+                    <span style={{ fontSize: 30, fontWeight: 800, color: "#b45309" }}>
+                      {kpiStats.overallRespRate === null ? "—" : `${kpiStats.overallRespRate}%`}
+                    </span>
+                    <span style={{ fontSize: 12, color: "#64748b" }}>
+                      ({kpiStats.totalResp.toLocaleString()} / {kpiStats.totalStd.toLocaleString()} คน)
+                    </span>
+                  </div>
+                  {kpiStats.overallRespRate !== null && (
+                    <Progress percent={Number(kpiStats.overallRespRate)} showInfo={false} strokeColor="#d97706" trailColor="#e2e8f0" size="small" />
+                  )}
                 </div>
               </div>
             </div>
@@ -761,18 +993,26 @@ function StudentSatisfactionPage() {
                         </div>
                       </div>
 
-                      {/* ตัวกรองดัชนี + คำอธิบายสี */}
+                      {/* ตัวกรองหมวดหมู่ + คำอธิบายสี */}
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 16, background: "#f8fafc", padding: "10px 16px", borderRadius: 12 }}>
-                        <select
-                          value={supportIndexFilter}
-                          onChange={(event) => setSupportIndexFilter(event.target.value)}
-                          style={{ maxWidth: "100%", padding: "8px 12px", borderRadius: 10, border: "1px solid #cbd5e1", background: "#ffffff" }}
-                        >
-                          <option value="all">ทุกดัชนี</option>
-                          {allSupportScores.map((item) => (
-                            <option key={item.name} value={item.name}>{item.name}</option>
+                        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                          {SUPPORT_GROUP_OPTIONS.map((group) => (
+                            <Button
+                              key={group.id}
+                              size="small"
+                              type={supportGroupFilter === group.id ? "primary" : "default"}
+                              onClick={() => setSupportGroupFilter(group.id)}
+                              style={{
+                                borderRadius: 20,
+                                fontWeight: 600,
+                                background: supportGroupFilter === group.id ? "#7c3aed" : "#ffffff",
+                                borderColor: supportGroupFilter === group.id ? "#7c3aed" : "#cbd5e1",
+                              }}
+                            >
+                              {group.label}
+                            </Button>
                           ))}
-                        </select>
+                        </div>
 
                         {/* Legend สีตามเกณฑ์ */}
                         <div style={{ display: "flex", gap: 12, fontSize: 12, color: "#475569" }}>
@@ -927,21 +1167,81 @@ function StudentSatisfactionPage() {
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
               <div>
                 <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: "#0f172a" }}>
-                  ผลการประเมินรายดัชนี
+                  ตารางสรุปผลการประเมินรายหลักสูตร
                 </h3>
-                <span style={{ fontSize: 12, color: "#64748b" }}>แสดงข้อมูลทั้งหมด {filteredData.length} รายการ</span>
+                <span style={{ fontSize: 12, color: "#64748b" }}>แสดงข้อมูลทั้งหมด {tableData.length} รายการ (คลิก "ดูรายข้อ" เพื่อเปิดดูคะแนนครบทุกหัวข้อ)</span>
               </div>
             </div>
 
             <Table
               columns={tableColumns}
-              dataSource={filteredData}
-              rowKey={(record) => record._id}
+              dataSource={tableData}
+              rowKey="_id"
               pagination={{ pageSize: 10, showSizeChanger: true }}
-              scroll={{ x: 1100 }}
+              scroll={{ x: 1030 }}
               bordered
             />
           </div>
+
+          {/* MODAL แสดงคะแนนย่อยรายข้อของแถวที่เลือก */}
+          <Modal
+            title={
+              detailModal.record ? (
+                <div>
+                  <div style={{ fontSize: 16, fontWeight: 700, color: "#0f172a" }}>
+                    {detailModal.record.major} (ปีการศึกษา {detailModal.record.year})
+                  </div>
+                  <div style={{ fontSize: 12, color: "#64748b", fontWeight: 400 }}>
+                    {detailModal.record.evalType} • ผู้ตอบ{" "}
+                    {Number.isFinite(detailModal.record.respondents) ? detailModal.record.respondents.toLocaleString() : "—"}
+                    /{Number.isFinite(detailModal.record.totalStudents) ? detailModal.record.totalStudents.toLocaleString() : "—"} คน
+                    {" "}({Number.isFinite(detailModal.record.responseRate) ? `${detailModal.record.responseRate.toFixed(1)}%` : "—"})
+                  </div>
+                </div>
+              ) : (
+                "รายละเอียดคะแนน"
+              )
+            }
+            open={detailModal.open}
+            onCancel={() => setDetailModal({ open: false, record: null })}
+            footer={[
+              <Button key="close" type="primary" onClick={() => setDetailModal({ open: false, record: null })} style={{ borderRadius: 8 }}>
+                ปิดหน้าต่าง
+              </Button>,
+            ]}
+            width={720}
+          >
+            {detailModal.record && (
+              <div style={{ marginTop: 12 }}>
+                <Descriptions bordered column={1} size="small">
+                  {detailFields.map((field) => {
+                    const score = detailScores.get(field.key);
+                    const hasScore = Number.isFinite(score);
+                    return (
+                      <Descriptions.Item key={field.key} label={field.name}>
+                        {hasScore ? (
+                          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+                            <Progress
+                              percent={(score / 5) * 100}
+                              showInfo={false}
+                              strokeColor={getBarColorByScore(score)}
+                              size="small"
+                              style={{ flex: 1, margin: 0 }}
+                            />
+                            <strong style={{ color: getBarColorByScore(score), minWidth: 38, textAlign: "right" }}>
+                              {score.toFixed(2)}
+                            </strong>
+                          </div>
+                        ) : (
+                          "-"
+                        )}
+                      </Descriptions.Item>
+                    );
+                  })}
+                </Descriptions>
+              </div>
+            )}
+          </Modal>
         </Content>
       </Layout>
     </Layout>
