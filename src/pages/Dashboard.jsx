@@ -495,7 +495,7 @@ function Dashboard() {
               flex: "1 1 540px"
             }}
           >
-            <img
+            {/*<img
               src={whaleMascot}
               alt="มาสคอตคณะวิทยาศาสตร์ ศรีราชา"
               style={{
@@ -506,7 +506,7 @@ function Dashboard() {
                 flexShrink: 0,
                 filter: "drop-shadow(0 0 8px rgba(255, 255, 255, 0.75)) drop-shadow(0 4px 12px rgba(15, 23, 42, 0.4))"
               }}
-            />
+            />*/}
 
             {/* ข้อความหัวข้อและคำอธิบาย */}
             <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
