@@ -20,6 +20,12 @@ import { SearchOutlined } from "@ant-design/icons";
 
 const { Header, Content } = Layout;
 
+const calculateEmploymentRate = (employedCount, respondents, excludedCount) => {
+  const eligibleRespondents = respondents - excludedCount;
+  if (eligibleRespondents <= 0) return 0;
+  return (employedCount / eligibleRespondents) * 100;
+};
+
 // 1. COMPONENT ตารางรายละเอียด 
 const EmploymentTable = ({ dataSource, yearsList, cleanString, extractYear }) => {
   const [tableYearFilter, setTableYearFilter] = useState("");
@@ -64,8 +70,7 @@ const EmploymentTable = ({ dataSource, yearsList, cleanString, extractYear }) =>
         const wantSelfEmployed = getVal("สาเหตุที่ไม่ทำงาน เพราะต้องการประกอบอาชีพอิสระ จำนวน");
         const excluded = hasJobBefore + studyMore + ordain + military + wantSelfEmployed;
 
-        const divisor = respondents - excluded;
-        const rate = divisor > 0 ? (employedStaffAndSelf / divisor) * 100 : 0;
+        const rate = calculateEmploymentRate(employedStaffAndSelf, respondents, excluded);
 
         return {
           year,
@@ -244,8 +249,7 @@ function EmploymentPage() {
         const excluded = hasJobBefore + studyMore + ordain + military + wantSelfEmployed;
 
         const employedStaffAndSelf = employedStaff + selfEmployed;
-        const divisor = respondents - excluded;
-        const rate = divisor > 0 ? (employedStaffAndSelf / divisor) * 100 : 0;
+        const rate = calculateEmploymentRate(employedStaffAndSelf, respondents, excluded);
 
         const matchMajor = getVal("ตรงสาขาที่จบ") || getVal("ทำงานตรงสาขาจำนวน") || Math.round(employedStaff * 0.7419);
         const nonMatchMajor = getVal("ไม่ตรงสาขาที่จบ") || Math.round(employedStaff * 0.2581);
@@ -296,8 +300,11 @@ function EmploymentPage() {
       totalEmployedStaffAndSelf += Number(item.employedStaffAndSelf || 0);
     });
 
-    const totalDivisor = totalRespondents - totalExcluded;
-    const finalRate = totalDivisor > 0 ? (totalEmployedStaffAndSelf / totalDivisor) * 100 : 0;
+    const finalRate = calculateEmploymentRate(
+      totalEmployedStaffAndSelf,
+      totalRespondents,
+      totalExcluded
+    );
     
     const validGrads = totalGraduates > 0 ? totalGraduates : totalRespondents;
     const responseRate = validGrads > 0 ? (totalRespondents / validGrads) * 100 : 0;
@@ -312,6 +319,8 @@ function EmploymentPage() {
       ordain: totalOrdain, 
       military: totalMilitary,
       wantSelfEmployed: totalWantSelfEmployed,
+      excluded: totalExcluded,
+      eligibleRespondents: Math.max(0, totalRespondents - totalExcluded),
       rate: Number(finalRate.toFixed(2)),
       responseRate: Number(responseRate.toFixed(2)),
       gov: totalGov, 
@@ -338,8 +347,8 @@ function EmploymentPage() {
 
     // คำนวณจำนวนคนที่มีงานทำ และผู้ยังไม่ได้งานทำ
     const totalEmployed = totals.employedStaff + totals.selfEmployed; // ผู้มีงานทำรวม
-    const divisor = totals.respondents - totals.hasJobBefore - totals.studyMore - totals.ordain - totals.military - totals.wantSelfEmployed; // ผู้มีสิทธิ์หางาน
-    const unemployed = Math.max(0, divisor - totalEmployed); // ผู้ยังไม่ได้งานทำ
+    const eligibleRespondents = totals.eligibleRespondents; // ผู้มีสิทธิ์หางาน
+    const unemployed = Math.max(0, eligibleRespondents - totalEmployed); // ผู้ยังไม่ได้งานทำ
 
     const employmentRateChart = [
       { name: "มีงานทำแล้ว", value: totalEmployed },
@@ -483,8 +492,7 @@ function EmploymentPage() {
     });
 
     let result = Object.values(yearMap).map(d => {
-      const divisor = d.respondents - d.excluded;
-      const rate = divisor > 0 ? (d.employedStaffAndSelf / divisor) * 100 : 0;
+      const rate = calculateEmploymentRate(d.employedStaffAndSelf, d.respondents, d.excluded);
       return { 
         ...d, 
         rate: rate > 100 ? 100 : Number(rate.toFixed(2)) 
@@ -607,7 +615,7 @@ function EmploymentPage() {
                     บัณฑิตที่ทำงานประจำ
                   </span>
                   <span style={{ background: "#dcfce7", color: "#15803d", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 20 }}>
-                    {totals.respondents > 0 ? ((totals.employedStaff / totals.respondents) * 100).toFixed(1) : 0}%
+                    {Number(calculateEmploymentRate(totals.employedStaff, totals.respondents, totals.excluded).toFixed(1))}%
                   </span>
                 </div>
                 <div style={{ marginTop: 12, display: "flex", alignItems: "baseline", gap: 6 }}>
@@ -644,7 +652,7 @@ function EmploymentPage() {
                     ประกอบอาชีพอิสระ / Freelance
                   </span>
                   <span style={{ background: "#fef3c7", color: "#b45309", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 20 }}>
-                    {totals.respondents > 0 ? ((totals.selfEmployed / totals.respondents) * 100).toFixed(1) : 0}%
+                    {Number(calculateEmploymentRate(totals.selfEmployed, totals.respondents, totals.excluded).toFixed(1))}%
                   </span>
                 </div>
                 <div style={{ marginTop: 12, display: "flex", alignItems: "baseline", gap: 6 }}>
@@ -712,7 +720,7 @@ function EmploymentPage() {
               <div style={{ color: "#64748b", fontSize: 11, marginBottom: 18 }}>ภายใน 1 ปีหลังสำเร็จการศึกษา</div>
               <Progress 
                 type="circle" 
-                percent={totals?.respondents > 0 ? Number(((totals.employedStaff / totals.respondents) * 100).toFixed(2)) : 0} 
+                percent={Number(calculateEmploymentRate(totals.employedStaff, totals.respondents, totals.excluded).toFixed(2))}
                 strokeColor={{ '0%': '#a78bfa', '100%': '#7c3aed' }} 
                 size={135} 
                 strokeWidth={10} 
