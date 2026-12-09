@@ -325,16 +325,20 @@ function StudentSatisfactionPage() {
     const subset = filteredData.filter(
       (d) => d.evalType.includes("ผลที่เกิดกับนิสิต") || d.evalType.includes("กรอบมาตรฐานคุณวุฒิ")
     );
-    const indexScores = new Map();
-    subset.forEach(({ evalIndex, score }) => {
-      if (!indexScores.has(evalIndex)) indexScores.set(evalIndex, []);
-      indexScores.get(evalIndex).push(score);
+    return CORE_EVAL_FIELDS.map((field, index) => {
+      const scores = subset
+        .filter((item) => item.evalIndex === field.key && item.score > 0)
+        .map((item) => item.score);
+      const score =
+        scores.length > 0
+          ? Number((scores.reduce((sum, value) => sum + value, 0) / scores.length).toFixed(2))
+          : 0;
+      return {
+        name: field.name,
+        score,
+        color: ["#0d9488", "#2563eb", "#7c3aed", "#d97706"][index],
+      };
     });
-    return [...indexScores].map(([name, scores], index) => ({
-      name,
-      score: Number((scores.reduce((sum, score) => sum + score, 0) / scores.length).toFixed(2)),
-      color: ["#0d9488", "#2563eb", "#7c3aed", "#d97706"][index % 4],
-    }));
   }, [filteredData]);
 
   // 6. ข้อมูลกราฟรายดัชนีการประเมิน: สิ่งสนับสนุนการเรียนรู้ + สรุป Top 3 / Bottom 3
