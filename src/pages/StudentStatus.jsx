@@ -82,9 +82,8 @@ function StudentStatus() {
         return [{
           ปีการศึกษา: year,
           ชื่อสาขา: major,
-          หลักสูตร: row["หลักสูตร"] ? String(row["หลักสูตร"]).trim() : "—",
           จำนวน: count,
-          หมายเหตุ: row["หมายเหตุ"] ? String(row["หมายเหตุ"]).trim() : fallbackNote,
+          หมายเหตุ: fallbackNote,
         }];
       });
     };
@@ -210,7 +209,6 @@ function StudentStatus() {
   const columns = [
     { title: "ปีการศึกษาที่รับเข้า", dataIndex: "ปีการศึกษา", key: "year", width: 160, align: "center" },
     { title: "สาขาวิชา", dataIndex: "ชื่อสาขา", key: "major" },
-    { title: "หลักสูตร", dataIndex: "หลักสูตร", key: "degree" },
     { title: "สถานะ/รายละเอียด", dataIndex: "หมายเหตุ", key: "note" },
     { 
       title: "จำนวน (คน)", 
