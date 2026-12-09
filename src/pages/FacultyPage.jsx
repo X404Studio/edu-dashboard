@@ -614,38 +614,53 @@ function FacultyPage() {
                   />
                 </div>
 
-                {/* --- 1. Cards View --- */}
+                {/* 1. Cards View */}
                 {viewType === "cards" && (
                   <div>
-                    <div style={{ marginBottom: 24, background: "#fafafa", padding: "16px", borderRadius: "12px", border: "1px solid #f0f0f0" }}>
-                      <div style={{ fontSize: "13px", fontWeight: 600, color: "#595959", marginBottom: 12 }}>
-                        <FilterOutlined style={{ color: "#6174ff", marginRight: 6 }} />
-                        เลือกดูเฉพาะสาขาวิชา:
+                    <div style={{ marginBottom: 24, background: "#f8fafc", padding: "16px", borderRadius: "12px", border: "1px solid #e2e8f0" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+                        <div style={{ fontSize: "13px", fontWeight: 600, color: "#334155" }}>
+                          <FilterOutlined style={{ color: "#0284c7", marginRight: 6 }} />
+                          กรองสาขาวิชาอย่างรวดเร็ว:
+                        </div>
+                        <Button 
+                          type="link" 
+                          size="small" 
+                          onClick={() => handleSelectAllMajors(selectedMajor.length !== majors.length)}
+                          style={{ fontSize: 12, color: "#0284c7" }}
+                        >
+                          {selectedMajor.length === majors.length ? "ยกเลิกทั้งหมด" : "เลือกทั้งหมด"}
+                        </Button>
                       </div>
                       <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
                         <Button
-                          type={!selectedMajor ? "primary" : "default"}
+                          type={selectedMajor.length === 0 ? "primary" : "default"}
                           shape="round"
                           onClick={() => {
-                            setSelectedMajor("");
-                            setTableMajorFilter("");
+                            setSelectedMajor([]);
+                            setTableMajorFilters([]);
                           }}
-                          style={{ fontSize: "13px", height: "34px" }}
+                          style={{ fontSize: "13px", height: "34px", backgroundColor: selectedMajor.length === 0 ? "#0284c7" : undefined, borderColor: selectedMajor.length === 0 ? "#0284c7" : undefined }}
                         >
                           ทั้งหมด ({rawData.length})
                         </Button>
                         {majors.map((m) => {
                           const count = rawData.filter(item => cleanString(item["สาขาวิชา"] || item["ชื่อสาขา"] || item["สาขา"]) === cleanString(m)).length;
+                          const isSelected = selectedMajor.includes(m);
                           return (
                             <Button
                               key={m}
-                              type={selectedMajor === m ? "primary" : "default"}
+                              type={isSelected ? "primary" : "default"}
                               shape="round"
                               onClick={() => {
-                                setSelectedMajor(m);
-                                setTableMajorFilter("");
+                                if (isSelected) {
+                                  setSelectedMajor(selectedMajor.filter(item => item !== m));
+                                } else {
+                                  setSelectedMajor([...selectedMajor, m]);
+                                }
+                                setTableMajorFilters([]);
                               }}
-                              style={{ fontSize: "13px", height: "34px" }}
+                              style={{ fontSize: "13px", height: "34px", backgroundColor: isSelected ? "#0284c7" : undefined, borderColor: isSelected ? "#0284c7" : undefined }}
                             >
                               {m} ({count})
                             </Button>
@@ -673,37 +688,40 @@ function FacultyPage() {
                                   borderRadius: 16, 
                                   overflow: "hidden", 
                                   textAlign: "center", 
-                                  border: "1px solid #f0f0f0",
-                                  boxShadow: "0 4px 12px rgba(0,0,0,0.01)"
+                                  border: "1px solid #e2e8f0",
+                                  boxShadow: "0 2px 8px rgba(0,0,0,0.02)"
                                 }}
-                                styles={{ body: { padding: "24px 16px" } }}
+                                bodyStyle={{ padding: "24px 16px" }}
                               >
                                 <Avatar 
                                   src={getAvatarUrl(teacher)} 
-                                  size={90} 
+                                  size={88} 
                                   style={{ 
-                                    border: "3px solid #1890ff", 
-                                    boxShadow: "0 4px 12px rgba(24, 144, 255, 0.15)",
+                                    border: "3px solid #0284c7", 
+                                    boxShadow: "0 4px 12px rgba(2, 132, 199, 0.15)",
                                     marginBottom: 16 
                                   }} 
                                 />
-                                <div style={{ minHeight: 140 }}>
-                                  <div style={{ marginBottom: 6, display: "flex", justifyContent: "center", gap: 4, flexWrap: "wrap" }}>
+                                <div style={{ minHeight: 135 }}>
+                                  <div style={{ marginBottom: 8, display: "flex", justifyContent: "center", gap: 4, flexWrap: "wrap" }}>
                                     {getPositionTag(pos)}
-                                    <Tag color="geekblue">{type}</Tag>
+                                    <Tag color="geekblue" style={{ borderRadius: 6 }}>{type}</Tag>
                                   </div>
-                                  <h4 style={{ margin: "0 0 6px 0", fontSize: 16, fontWeight: 700, color: "#1f1f1f" }}>{name}</h4>
-                                  <div style={{ fontSize: 12, color: "#8c8c8c", marginBottom: 4 }}>{getShortDegree(degree)}</div>
-                                  <div style={{ fontSize: 12, fontWeight: 500, color: "#595959" }}>{major}</div>
+                                  <h4 style={{ margin: "0 0 6px 0", fontSize: 16, fontWeight: 700, color: "#0f172a" }}>{name}</h4>
+                                  <div style={{ fontSize: 12, color: "#64748b", marginBottom: 4 }}>{getShortDegree(degree)}</div>
+                                  
+                                  <div style={{ fontSize: 12, fontWeight: 500, color: "#0284c7" }}>
+                                    สังกัดสาขาวิชา: {major}
+                                  </div>
                                 </div>
                                 
-                                <div style={{ borderTop: "1px solid #f0f0f0", paddingTop: 16, marginTop: 12 }}>
+                                <div style={{ borderTop: "1px solid #f1f5f9", paddingTop: 16, marginTop: 12 }}>
                                   <Button 
                                     type="primary" 
                                     block
                                     icon={<EyeOutlined />}
                                     onClick={() => handleOpenDetail(teacher)}
-                                    style={{ borderRadius: 8 }}
+                                    style={{ borderRadius: 8, backgroundColor: "#0284c7", borderColor: "#0284c7" }}
                                   >
                                     ดูประวัติเพิ่มเติม
                                   </Button>
