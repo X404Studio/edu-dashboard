@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import Sidebar from "../components/Sidebar";
 import { Layout, Card, Table, Button, Input, Modal, Form, Tag, message, Alert } from "antd";
 import { UserAddOutlined, DeleteOutlined, SafetyCertificateOutlined, LockOutlined, ExclamationCircleOutlined } from "@ant-design/icons";
@@ -6,7 +6,7 @@ import { db } from "./firebase";
 import { doc, onSnapshot, setDoc } from "firebase/firestore";
 
 const { Header, Content } = Layout;
-const SUPER_ADMIN_EMAIL = "admin@ku.th"; // กำหนดอีเมล Super Admin หลัก
+const SUPER_ADMIN_USERNAME = "admin";
 
 function AdminManagementPage() {
   const [adminList, setAdminList] = useState([]);
@@ -14,30 +14,30 @@ function AdminManagementPage() {
   const [submitting, setSubmitting] = useState(false);
   const [form] = Form.useForm();
 
-  const currentEmail = (localStorage.getItem("email") || "").toLowerCase().trim();
-  const isSuperAdmin = currentEmail === SUPER_ADMIN_EMAIL;
+  const currentUsername = (localStorage.getItem("user") || "").toLowerCase().trim();
+  const isSuperAdmin = currentUsername === SUPER_ADMIN_USERNAME;
 
   useEffect(() => {
     const unsub = onSnapshot(
       doc(db, "system_config", "admins"),
       (docSnap) => {
-        let admins = [SUPER_ADMIN_EMAIL];
+        let admins = [SUPER_ADMIN_USERNAME];
 
-        if (docSnap.exists() && Array.isArray(docSnap.data().list)) {
+        if (docSnap.exists() && Array.isArray(docSnap.data().usernames)) {
           admins = Array.from(
-            new Set([SUPER_ADMIN_EMAIL, ...docSnap.data().list.map((e) => String(e).toLowerCase().trim())])
+            new Set([SUPER_ADMIN_USERNAME, ...docSnap.data().usernames.map((username) => String(username).toLowerCase().trim())])
           );
-        } else {
-          setDoc(doc(db, "system_config", "admins"), { list: [SUPER_ADMIN_EMAIL] }).catch((err) =>
+        } else if (!docSnap.exists()) {
+          setDoc(doc(db, "system_config", "admins"), { usernames: [SUPER_ADMIN_USERNAME] }, { merge: true }).catch((err) =>
             console.error("Error creating initial admin config:", err)
           );
         }
 
         setAdminList(
-          admins.map((email, index) => ({
+          admins.map((username, index) => ({
             key: index,
-            email: email,
-            role: email === SUPER_ADMIN_EMAIL ? "Super Admin" : "Admin (ผู้ดูแลระบบ)",
+            username,
+            role: username === SUPER_ADMIN_USERNAME ? "Super Admin" : "Admin (ผู้ดูแลระบบ)",
           }))
         );
       },
@@ -50,18 +50,12 @@ function AdminManagementPage() {
     return () => unsub();
   }, []);
 
-  // เพิ่มอีเมลแอดมินลง Cloud Firebase 
   const handleAddAdmin = (values) => {
-    const newEmail = values.email.trim().toLowerCase();
+    const newUsername = values.username.trim().toLowerCase();
 
-    if (!newEmail.endsWith("@ku.th")) {
-      message.error("กรุณาใช้อีเมลสถาบัน (@ku.th) เท่านั้น!");
-      return;
-    }
-
-    const currentAdmins = adminList.map((a) => a.email);
-    if (currentAdmins.includes(newEmail)) {
-      message.warning("อีเมลนี้มีสิทธิ์เป็นแอดมินในระบบอยู่แล้ว!");
+    const currentAdmins = adminList.map((admin) => admin.username);
+    if (currentAdmins.includes(newUsername)) {
+      message.warning("ชื่อผู้ใช้นี้มีสิทธิ์เป็นแอดมินในระบบอยู่แล้ว!");
       return;
     }
 
@@ -73,7 +67,7 @@ function AdminManagementPage() {
       style: { borderRadius: 16, overflow: "hidden" },
       content: (
         <div style={{ marginTop: 12, fontSize: 15, color: "#434343" }}>
-          คุณต้องการเพิ่มสิทธิ์ผู้ดูแลระบบให้กับบัญชีนี้ใช่หรือไม่?
+          คุณต้องการเพิ่มสิทธิ์ผู้ดูแลระบบให้กับชื่อผู้ใช้นี้ใช่หรือไม่?
           <div 
             style={{ 
               marginTop: 12, 
@@ -86,7 +80,7 @@ function AdminManagementPage() {
               wordBreak: "break-all"
             }}
           >
-            {newEmail}
+            {newUsername}
           </div>
         </div>
       ),
@@ -102,10 +96,10 @@ function AdminManagementPage() {
       async onOk() {
         setSubmitting(true);
         try {
-          const updatedAdmins = [...currentAdmins, newEmail];
-          await setDoc(doc(db, "system_config", "admins"), { list: updatedAdmins });
+          const updatedAdmins = [...currentAdmins, newUsername];
+          await setDoc(doc(db, "system_config", "admins"), { usernames: updatedAdmins }, { merge: true });
 
-          message.success(`เพิ่มสิทธิ์ผู้ดูแลระบบให้ ${newEmail} เรียบร้อยแล้ว!`);
+          message.success(`เพิ่มสิทธิ์ผู้ดูแลระบบให้ ${newUsername} เรียบร้อยแล้ว!`);
           setIsModalOpen(false);
           form.resetFields();
         } catch (error) {
@@ -118,9 +112,8 @@ function AdminManagementPage() {
     });
   };
 
-  // ถอนสิทธิ์แอดมินออกจาก Cloud
-  const handleDeleteAdmin = (emailToDelete) => {
-    if (emailToDelete === SUPER_ADMIN_EMAIL) {
+  const handleDeleteAdmin = (usernameToDelete) => {
+    if (usernameToDelete === SUPER_ADMIN_USERNAME) {
       message.error("ไม่สามารถถอนสิทธิ์ Super Admin หลักได้!");
       return;
     }
@@ -128,16 +121,16 @@ function AdminManagementPage() {
     Modal.confirm({
       title: <span style={{ fontSize: 18, fontWeight: 600 }}>ยืนยันการถอนสิทธิ์แอดมิน</span>,
       width: 520,
-      content: `คุณต้องการถอนสิทธิ์ผู้ดูแลระบบของ "${emailToDelete}" ใช่หรือไม่?`,
+      content: `คุณต้องการถอนสิทธิ์ผู้ดูแลระบบของ "${usernameToDelete}" ใช่หรือไม่?`,
       okText: "ถอนสิทธิ์",
       okType: "danger",
       cancelText: "ยกเลิก",
       maskClosable: true,
       async onOk() {
         try {
-          const updatedAdmins = adminList.map((a) => a.email).filter((e) => e !== emailToDelete);
-          await setDoc(doc(db, "system_config", "admins"), { list: updatedAdmins });
-          message.success(`ถอนสิทธิ์แอดมิน ${emailToDelete} เรียบร้อยแล้ว`);
+          const updatedAdmins = adminList.map((admin) => admin.username).filter((username) => username !== usernameToDelete);
+          await setDoc(doc(db, "system_config", "admins"), { usernames: updatedAdmins }, { merge: true });
+          message.success(`ถอนสิทธิ์แอดมิน ${usernameToDelete} เรียบร้อยแล้ว`);
         } catch (error) {
           console.error("Error deleting admin:", error);
           message.error("เกิดข้อผิดพลาดในการถอนสิทธิ์ กรุณาลองใหม่อีกครั้ง");
@@ -148,9 +141,9 @@ function AdminManagementPage() {
 
   const columns = [
     {
-      title: "อีเมลผู้ดูแลระบบ",
-      dataIndex: "email",
-      key: "email",
+      title: "ชื่อผู้ใช้ผู้ดูแลระบบ",
+      dataIndex: "username",
+      key: "username",
       render: (text) => <b style={{ color: "#262626" }}>{text}</b>,
     },
     {
@@ -159,7 +152,7 @@ function AdminManagementPage() {
       key: "role",
       render: (role, record) => (
         <Tag 
-          color={record.email === SUPER_ADMIN_EMAIL ? "gold" : "blue"}
+          color={record.username === SUPER_ADMIN_USERNAME ? "gold" : "blue"}
           style={{ borderRadius: 12, padding: "2px 10px", fontWeight: 500 }}
         >
           {role}
@@ -171,12 +164,12 @@ function AdminManagementPage() {
       key: "action",
       width: 120,
       render: (_, record) =>
-        record.email !== SUPER_ADMIN_EMAIL && isSuperAdmin ? (
+        record.username !== SUPER_ADMIN_USERNAME && isSuperAdmin ? (
           <Button
             type="text"
             danger
             icon={<DeleteOutlined />}
-            onClick={() => handleDeleteAdmin(record.email)}
+            onClick={() => handleDeleteAdmin(record.username)}
             style={{ borderRadius: 6 }}
           >
             ถอนสิทธิ์
@@ -219,7 +212,7 @@ function AdminManagementPage() {
           {!isSuperAdmin ? (
             <Alert
               message="ไม่มีสิทธิ์เข้าถึงส่วนการจัดการนี้"
-              description={`เฉพาะ Super Admin หลัก (${SUPER_ADMIN_EMAIL}) เท่านั้นที่มีสิทธิ์จัดการเพิ่มหรือถอนสิทธิ์แอดมินคนอื่นได้`}
+              description={`เฉพาะ Super Admin (${SUPER_ADMIN_USERNAME}) เท่านั้นที่มีสิทธิ์จัดการเพิ่มหรือถอนสิทธิ์แอดมินคนอื่นได้`}
               type="error"
               showIcon
               icon={<LockOutlined />}
@@ -267,22 +260,11 @@ function AdminManagementPage() {
           >
             <Form form={form} layout="vertical" onFinish={handleAddAdmin} style={{ marginTop: 16 }}>
               <Form.Item
-                name="email"
-                label="อีเมล Google KU (@ku.th)"
-                rules={[
-                  { required: true, message: "กรุณากรอกอีเมล" },
-                  { type: "email", message: "รูปแบบอีเมลไม่ถูกต้อง" },
-                  {
-                    validator: (_, value) => {
-                      if (!value || value.trim().toLowerCase().endsWith("@ku.th")) {
-                        return Promise.resolve();
-                      }
-                      return Promise.reject(new Error("ต้องเป็นอีเมลองค์กร @ku.th เท่านั้น"));
-                    },
-                  },
-                ]}
+                name="username"
+                label="ชื่อผู้ใช้"
+                rules={[{ required: true, whitespace: true, message: "กรุณากรอกชื่อผู้ใช้" }]}
               >
-                <Input placeholder="example.a@ku.th" size="large" style={{ borderRadius: 10 }} />
+                <Input placeholder="ชื่อผู้ใช้" size="large" style={{ borderRadius: 10 }} />
               </Form.Item>
 
               <Form.Item style={{ marginBottom: 0, textAlign: "right", marginTop: 24 }}>
