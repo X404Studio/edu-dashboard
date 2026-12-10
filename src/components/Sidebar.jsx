@@ -142,6 +142,11 @@ function Sidebar() {
       icon: <AppstoreOutlined style={{ color: "#38bdf8" }} />, 
       label: "สิ่งสนับสนุนการเรียนการสอน" 
     },
+    {
+      key: "/research", 
+      icon: <ExperimentOutlined style={{ color: "#a855f7" }} />, 
+      label: "ผลงานวิจัย" 
+    },
   ];
 
   // --- 4. หมวดสำหรับ Admin & Super Admin (เห็นเฉพาะ 2 บทบาทนี้) ---
@@ -152,11 +157,6 @@ function Sidebar() {
       key: "/upload", 
       icon: <UploadOutlined style={{ color: "#c084fc" }} />, 
       label: "Admin Upload" 
-    });
-    bottomMenuItems.push({ 
-      key: "/research", 
-      icon: <ExperimentOutlined style={{ color: "#a855f7" }} />, 
-      label: "ผลงานวิจัย" 
     });
 //    bottomMenuItems.push({ 
 //      key: "/upskill", 
