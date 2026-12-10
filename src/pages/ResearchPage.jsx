@@ -1,10 +1,9 @@
-import React, { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo } from "react";
 import Sidebar from "../components/Sidebar";
-import { Layout, Card, Row, Col, Alert, Select as AntSelect, Spin, Empty, Tag, Table } from "antd";
+import { Layout, Card, Row, Col, Select as AntSelect, Empty, Tag, Table } from "antd";
 import {
   ReadOutlined,
   TrophyOutlined,
-  LockOutlined,
   BarChartOutlined,
   PieChartOutlined,
   SafetyCertificateOutlined,
@@ -24,8 +23,6 @@ import {
   Cell,
   Legend
 } from "recharts";
-import { db } from "./firebase";
-import { doc, onSnapshot } from "firebase/firestore";
 
 const { Header, Content } = Layout;
 
@@ -40,9 +37,6 @@ const extractYear = (yearStr) => {
 };
 
 function ResearchPage() {
-  const [isAdmin, setIsAdmin] = useState(false);
-  const [loading, setLoading] = useState(true);
-
   // Raw data จาก localStorage สำหรับทั้ง 3 ไฟล์
   const [researchDataList, setResearchDataList] = useState([]);
   const [ipDataList, setIpDataList] = useState([]);
@@ -52,30 +46,6 @@ function ResearchPage() {
   const [scopusFilter, setScopusFilter] = useState("ทั้งหมด");
   const [levelFilter, setLevelFilter] = useState("ทั้งหมด");
   const [selectedHIndexYear, setSelectedHIndexYear] = useState("");
-
-  const currentEmail = (localStorage.getItem("email") || "").toLowerCase().trim();
-
-  // เช็กสิทธิ์ Admin
-  useEffect(() => {
-    if (!db) {
-      setIsAdmin(true);
-      setLoading(false);
-      return;
-    }
-
-    const unsub = onSnapshot(doc(db, "system_config", "admins"), (docSnap) => {
-      let adminList = ["naramon.si@ku.th"];
-      if (docSnap.exists() && Array.isArray(docSnap.data().list)) {
-        adminList = Array.from(
-          new Set(["naramon.si@ku.th", ...docSnap.data().list.map((e) => String(e).toLowerCase().trim())])
-        );
-      }
-      setIsAdmin(adminList.includes(currentEmail));
-      setLoading(false);
-    });
-
-    return () => unsub();
-  }, [currentEmail]);
 
   // โหลดข้อมูลทั้ง 3 ไฟล์วิจัย
   useEffect(() => {
@@ -211,17 +181,7 @@ function ResearchPage() {
 
         {/* CONTENT */}
         <Content style={{ padding: "24px", background: "#f8fafc" }}>
-          {!isAdmin ? (
-            <Alert
-              message="ไม่มีสิทธิ์เข้าถึงข้อมูลส่วนนี้"
-              description="หน้าจอนี้จำกัดเฉพาะผู้ดูแลระบบ (Admin) เท่านั้น"
-              type="error"
-              showIcon
-              icon={<LockOutlined />}
-              style={{ borderRadius: 16, padding: "20px 24px", maxWidth: 600, margin: "40px auto" }}
-            />
-          ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
               
               {/* โซนที่ 1: กราฟเปรียบเทียบผลงานวิจัย  */}
               <Card
@@ -494,8 +454,7 @@ function ResearchPage() {
 
               </Row>
 
-            </div>
-          )}
+          </div>
         </Content>
       </Layout>
     </Layout>
