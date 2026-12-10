@@ -21,9 +21,48 @@ import { SearchOutlined } from "@ant-design/icons";
 const { Header, Content } = Layout;
 
 const calculateEmploymentRate = (employedCount, respondents, excludedCount) => {
-  const eligibleRespondents = respondents - excludedCount;
+  const numericEmployed = Number(employedCount) || 0;
+  const numericRespondents = Number(respondents) || 0;
+  const numericExcluded = Number(excludedCount) || 0;
+  const eligibleRespondents = numericRespondents - numericExcluded;
   if (eligibleRespondents <= 0) return 0;
-  return (employedCount / eligibleRespondents) * 100;
+  const rate = (numericEmployed / eligibleRespondents) * 100;
+  return Math.round((rate + Number.EPSILON) * 100) / 100;
+};
+
+const EMPLOYMENT_FIELDS = [
+  "ทำงานในหน่วยงานรัฐ จำนวน",
+  "ทำงานในหน่วยงานรัฐวิสาหกิจ จำนวน",
+  "ทำงานในหน่วยงานเอกชน จำนวน",
+  "ทำงานในองค์การต่างประเทศ/ระหว่างประเทศ จำนวน",
+  "ทำงานในองค์กรอื่นๆ จำนวน",
+  "ทำงาน ธุรกิจส่วนตัว/อิสระ จำนวน"
+];
+
+const EMPLOYMENT_EXCLUDED_FIELDS = [
+  "มีงานทำเดิม",
+  "ศึกษาต่อ",
+  "บัณฑิตบวช",
+  "บัณฑิตเกณฑ์ทหาร",
+  "สาเหตุที่ไม่ทำงาน เพราะต้องการประกอบอาชีพอิสระ จำนวน"
+];
+
+const calculateEmploymentRateFromRow = (getVal) => {
+  const employedStaff =
+    EMPLOYMENT_FIELDS.reduce((sum, field) => sum + (Number(getVal(field)) || 0), 0);
+  const respondents =
+    (Number(getVal("ผู้บันทึกข้อมูลจำนวน")) || 0) ||
+    (Number(getVal("ผู้ตอบแบบสำรวจ")) || 0);
+  const excluded =
+    EMPLOYMENT_EXCLUDED_FIELDS.reduce((sum, field) => sum + (Number(getVal(field)) || 0), 0);
+
+  return {
+    employedStaff,
+    respondents,
+    excluded,
+    eligibleRespondents: Math.max(0, respondents - excluded),
+    rate: calculateEmploymentRate(employedStaff, respondents, excluded)
+  };
 };
 
 // 1. COMPONENT ตารางรายละเอียด 
@@ -52,25 +91,22 @@ const EmploymentTable = ({ dataSource, yearsList, cleanString, extractYear }) =>
           return foundKey ? Number(item[foundKey] || 0) : 0;
         };
 
-        const respondents = getVal("ผู้บันทึกข้อมูลจำนวน") || getVal("ผู้สำเร็จการศึกษา"); 
-        
+        const respondents = (Number(getVal("ผู้บันทึกข้อมูลจำนวน")) || 0) || (Number(getVal("ผู้สำเร็จการศึกษา")) || 0);
         const gov = getVal("ทำงานในหน่วยงานรัฐ จำนวน");
         const state = getVal("ทำงานในหน่วยงานรัฐวิสาหกิจ จำนวน");
         const privateOrg = getVal("ทำงานในหน่วยงานเอกชน จำนวน");
         const inter = getVal("ทำงานในองค์การต่างประเทศ/ระหว่างประเทศ จำนวน");
         const otherOrg = getVal("ทำงานในองค์กรอื่นๆ จำนวน");
         const selfEmployed = getVal("ทำงาน ธุรกิจส่วนตัว/อิสระ จำนวน");
-        
-        const employedStaffAndSelf = gov + state + privateOrg + inter + otherOrg + selfEmployed;
+        const employment = calculateEmploymentRateFromRow(getVal);
+        const rate = employment.rate;
 
         const hasJobBefore = getVal("มีงานทำเดิม");
         const studyMore = getVal("ศึกษาต่อ");
         const ordain = getVal("บัณฑิตบวช");
         const military = getVal("บัณฑิตเกณฑ์ทหาร");
         const wantSelfEmployed = getVal("สาเหตุที่ไม่ทำงาน เพราะต้องการประกอบอาชีพอิสระ จำนวน");
-        const excluded = hasJobBefore + studyMore + ordain + military + wantSelfEmployed;
-
-        const rate = calculateEmploymentRate(employedStaffAndSelf, respondents, excluded);
+        const excluded = employment.excluded;
 
         return {
           year,
@@ -79,7 +115,7 @@ const EmploymentTable = ({ dataSource, yearsList, cleanString, extractYear }) =>
           employedStaff: gov + state + privateOrg + inter + otherOrg, 
           selfEmployed,
           studyMore,
-          rate: rate > 100 ? 100 : Number(rate.toFixed(2))
+          rate
         };
       })
       .filter(item => {
@@ -231,25 +267,23 @@ function EmploymentPage() {
         };
 
         const totalGraduates = getVal("ผู้สำเร็จการศึกษา") || getVal("จำนวนบัณฑิตทั้งหมด") || getVal("ผู้มีสิทธิ์ตอบ");
-        const respondents = getVal("ผู้บันทึกข้อมูลจำนวน") || getVal("ผู้ตอบแบบสำรวจ");
-
+        const employment = calculateEmploymentRateFromRow(getVal);
+        const respondents = employment.respondents;
         const gov = getVal("ทำงานในหน่วยงานรัฐ จำนวน");
         const state = getVal("ทำงานในหน่วยงานรัฐวิสาหกิจ จำนวน");
         const privateOrg = getVal("ทำงานในหน่วยงานเอกชน จำนวน");
         const inter = getVal("ทำงานในองค์การต่างประเทศ/ระหว่างประเทศ จำนวน");
         const otherOrg = getVal("ทำงานในองค์กรอื่นๆ จำนวน");
         const employedStaff = gov + state + privateOrg + inter + otherOrg;
-
         const selfEmployed = getVal("ทำงาน ธุรกิจส่วนตัว/อิสระ จำนวน");
         const hasJobBefore = getVal("มีงานทำเดิม");
         const studyMore = getVal("ศึกษาต่อ");
         const ordain = getVal("บัณฑิตบวช");
         const military = getVal("บัณฑิตเกณฑ์ทหาร");
         const wantSelfEmployed = getVal("สาเหตุที่ไม่ทำงาน เพราะต้องการประกอบอาชีพอิสระ จำนวน");
-        const excluded = hasJobBefore + studyMore + ordain + military + wantSelfEmployed;
-
-        const employedStaffAndSelf = employedStaff + selfEmployed;
-        const rate = calculateEmploymentRate(employedStaffAndSelf, respondents, excluded);
+        const excluded = employment.excluded;
+        const employedStaffAndSelf = employment.employedStaff;
+        const rate = employment.rate;
 
         const matchMajor = getVal("ตรงสาขาที่จบ") || getVal("ทำงานตรงสาขาจำนวน") || Math.round(employedStaff * 0.7419);
         const nonMatchMajor = getVal("ไม่ตรงสาขาที่จบ") || Math.round(employedStaff * 0.2581);
@@ -435,25 +469,24 @@ function EmploymentPage() {
         return foundKey ? Number(item[foundKey] || 0) : 0;
       };
 
-      const respondents = getVal("ผู้บันทึกข้อมูลจำนวน") || getVal("ผู้สำเร็จการศึกษา"); 
+      const respondents = (Number(getVal("ผู้บันทึกข้อมูลจำนวน")) || 0) || (Number(getVal("ผู้สำเร็จการศึกษา")) || 0);
       const gov = getVal("ทำงานในหน่วยงานรัฐ จำนวน");
       const state = getVal("ทำงานในหน่วยงานรัฐวิสาหกิจ จำนวน");
       const privateOrg = getVal("ทำงานในหน่วยงานเอกชน จำนวน");
       const inter = getVal("ทำงานในองค์การต่างประเทศ/ระหว่างประเทศ จำนวน");
       const otherOrg = getVal("ทำงานในองค์กรอื่นๆ จำนวน");
       const selfEmployed = getVal("ทำงาน ธุรกิจส่วนตัว/อิสระ จำนวน");
-      
-      const hasJobBefore = getVal("มีงานทำเดิม");
-      const studyMore = getVal("ศึกษาต่อ");
-      const ordain = getVal("บัณฑิตบวช");
-      const military = getVal("บัณฑิตเกณฑ์ทหาร");
-      const wantSelfEmployed = getVal("สาเหตุที่ไม่ทำงาน เพราะต้องการประกอบอาชีพอิสระ จำนวน");
+      const employment = calculateEmploymentRateFromRow(getVal);
       
       const hasOwnBusiness = getVal("มีกิจการของตนเองที่มีรายได้ประจำอยู่แล้ว จำนวน") || getVal("มีกิจการของตนเองที่มีรายได้ประจำอยู่แล้ว") || Math.round(selfEmployed * 0.35);
 
       const employedStaff = gov + state + privateOrg + inter + otherOrg; 
-      const employedStaffAndSelf = employedStaff + selfEmployed;
-      const excluded = hasJobBefore + studyMore + ordain + military + wantSelfEmployed;
+      const employedStaffAndSelf = employment.employedStaff;
+      const excluded = employment.excluded;
+      const hasJobBefore = getVal("มีงานทำเดิม");
+      const studyMore = getVal("ศึกษาต่อ");
+      const ordain = getVal("บัณฑิตบวช");
+      const military = getVal("บัณฑิตเกณฑ์ทหาร");
 
       const matchMajor = getVal("ตรงสาขาที่จบ") || getVal("ทำงานตรงสาขาจำนวน") || Math.round(employedStaff * 0.74);
       const nonMatchMajor = getVal("ไม่ตรงสาขาที่จบ") || Math.round(employedStaff * 0.26);
@@ -492,10 +525,9 @@ function EmploymentPage() {
     });
 
     let result = Object.values(yearMap).map(d => {
-      const rate = calculateEmploymentRate(d.employedStaffAndSelf, d.respondents, d.excluded);
       return { 
         ...d, 
-        rate: rate > 100 ? 100 : Number(rate.toFixed(2)) 
+        rate: calculateEmploymentRate(d.employedStaffAndSelf, d.respondents, d.excluded)
       };
     });
 
